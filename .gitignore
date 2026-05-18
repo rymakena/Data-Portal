@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.env
+.venv/
+venv/
+data/uploads/*
+!data/uploads/.gitkeep
+data/jobs.json
+*.db
+.DS_Store

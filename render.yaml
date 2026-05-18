@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: data-portal
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: FLASK_SECRET_KEY
+        generateValue: true
+      - key: FLASK_ENV
+        value: production
+      - key: DEMO_EMAIL
+        value: demo@example.com
+      - key: DEMO_PASSWORD
+        value: demo1234
+      - key: MAX_UPLOAD_MB
+        value: "15"
+    disk:
+      name: data-portal-disk
+      mountPath: /app/data
+      sizeGB: 1

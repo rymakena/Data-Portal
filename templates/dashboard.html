@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — Data Portal{% endblock %}
+{% block head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" crossorigin="anonymous"></script>
+{% endblock %}
+{% block body %}
+<header class="app-header">
+  <div class="brand">
+    <div class="brand-icon">DP</div>
+    <div><h1>Data Portal</h1></div>
+  </div>
+  <div class="header-actions">
+    <span class="user-badge">{{ session.user_email }}</span>
+    <a href="{{ url_for('logout') }}" class="btn btn-ghost">Sign out</a>
+  </div>
+</header>
+
+<main class="main-content">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="flash-messages">
+        {% for category, message in messages %}
+          <div class="flash flash-{{ category }}">{{ message }}</div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  <h2 class="page-title">Data workspace</h2>
+  <p class="page-subtitle">
+    Upload CSV, JSON, PDF, or images — analyze, chart, filter, and export.
+  </p>
+
+  <div class="grid-2">
+    <section class="card" id="upload-section">
+      <h2>1. Upload</h2>
+      <div class="upload-zone" id="upload-zone" role="button" tabindex="0">
+        <div class="icon">📁</div>
+        <strong>Drop a file here or click to browse</strong>
+        <p>CSV, JSON, PDF, PNG, JPG, GIF, WEBP (max 15 MB)</p>
+        <input
+          type="file"
+          id="file-input"
+          accept=".csv,.json,.pdf,.png,.jpg,.jpeg,.gif,.webp,application/pdf,image/*"
+          hidden
+        />
+      </div>
+      <div class="file-meta" id="file-meta"></div>
+      <div class="action-bar">
+        <button type="button" class="btn btn-primary" id="upload-btn" disabled>Upload file</button>
+      </div>
+    </section>
+
+    <section class="card" id="process-section">
+      <h2>2. Process &amp; analyze</h2>
+      <p class="hint" id="process-hint">Upload a file first.</p>
+
+      <div id="tabular-controls" class="process-controls hidden">
+        <div class="form-group">
+          <label for="search">Search text</label>
+          <input type="text" id="search" placeholder="Filter rows containing..." />
+        </div>
+        <div class="control-row">
+          <div class="form-group">
+            <label for="column">Search in column</label>
+            <select id="column"><option value="">All columns</option></select>
+          </div>
+          <div class="form-group">
+            <label for="sort_by">Sort by</label>
+            <select id="sort_by"><option value="">No sorting</option></select>
+          </div>
+        </div>
+        <div class="control-row">
+          <div class="form-group">
+            <label for="sort_dir">Sort direction</label>
+            <select id="sort_dir">
+              <option value="asc">Ascending</option>
+              <option value="desc">Descending</option>
+            </select>
+          </div>
+          <div class="checkbox-row">
+            <input type="checkbox" id="dedupe" />
+            <label for="dedupe">Remove duplicate rows</label>
+          </div>
+        </div>
+        <hr class="divider" />
+        <h3 class="subsection-title">Charts (tabular data)</h3>
+        <div class="control-row">
+          <div class="form-group">
+            <label for="chart_type">Chart type</label>
+            <select id="chart_type">
+              <option value="bar">Bar</option>
+              <option value="line">Line</option>
+              <option value="pie">Pie</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="aggregate">Aggregate</label>
+            <select id="aggregate">
+              <option value="sum">Sum</option>
+              <option value="avg">Average</option>
+              <option value="count">Count</option>
+            </select>
+          </div>
+        </div>
+        <div class="control-row">
+          <div class="form-group">
+            <label for="group_by">Group by</label>
+            <select id="group_by"><option value="">Auto-detect</option></select>
+          </div>
+          <div class="form-group">
+            <label for="value_column">Value column</label>
+            <select id="value_column"><option value="">Auto-detect</option></select>
+          </div>
+        </div>
+      </div>
+
+      <div id="media-controls" class="hidden">
+        <p class="hint">PDFs are analyzed for text, word frequency, and per-page stats. Images get color analysis and metadata charts.</p>
+      </div>
+
+      <div class="action-bar">
+        <button type="button" class="btn btn-primary" id="process-btn" disabled>Run analysis</button>
+        <button type="button" class="btn btn-secondary hidden" id="export-btn">Export JSON</button>
+      </div>
+    </section>
+  </div>
+
+  <section class="card hidden" id="results-section">
+    <h2>3. Results</h2>
+    <ul class="insights-list" id="insights-list"></ul>
+    <div class="stats-grid" id="stats-grid"></div>
+
+    <div id="image-preview-wrap" class="hidden media-preview">
+      <img id="image-preview" alt="Uploaded image preview" />
+    </div>
+
+    <div id="pdf-preview-wrap" class="hidden">
+      <h3 class="subsection-title">Document preview</h3>
+      <pre class="text-preview" id="pdf-text-preview"></pre>
+      <div id="pdf-pages-list"></div>
+    </div>
+
+    <div id="charts-section" class="hidden">
+      <h3 class="subsection-title">Charts</h3>
+      <div class="charts-grid" id="charts-grid"></div>
+    </div>
+
+    <div id="tabular-results" class="hidden">
+      <h3 class="subsection-title">Column summary</h3>
+      <ul class="summary-list" id="summary-list"></ul>
+      <h3 class="subsection-title">Data preview (50 rows)</h3>
+      <div class="table-wrap">
+        <table id="preview-table"><thead></thead><tbody></tbody></table>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" style="margin-top: 1.5rem">
+    <h2>Recent uploads</h2>
+    {% if jobs %}
+      <ul class="history-list">
+        {% for job in jobs %}
+          <li>
+            <span>
+              <strong>{{ job.filename }}</strong>
+              <span class="badge badge-type">{{ job.file_type or 'tabular' }}</span>
+              {% if job.file_type == 'pdf' %}
+                — {{ job.row_count }} pages
+              {% elif job.file_type == 'image' %}
+                {% if job.meta and job.meta.width %}
+                  — {{ job.meta.width }}×{{ job.meta.height }}
+                {% endif %}
+              {% else %}
+                — {{ job.row_count }} rows
+              {% endif %}
+            </span>
+            <span class="badge badge-{{ job.status }}">{{ job.status }}</span>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="empty-state">No uploads yet.</p>
+    {% endif %}
+  </section>
+</main>
+
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}
