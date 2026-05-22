@@ -9,6 +9,7 @@ White-and-blue web app for uploading and analyzing **CSV, JSON, PDF, and images*
 | **CSV / JSON** | Filter, sort, dedupe, column stats, bar/line/pie/scatter charts, group-by aggregates, JSON export |
 | **PDF** | Text extraction, word-frequency chart, characters-per-page chart, page previews |
 | **Images** | Dimensions, format, dominant-color doughnut chart, thumbnail preview |
+| **Webex bot** | Optional push notifications on upload, analysis complete, and errors |
 
 Demo login (configurable via env):
 
@@ -26,6 +27,26 @@ python3 app.py
 Open [http://127.0.0.1:5000](http://127.0.0.1:5000)
 
 Sample file: `sample-data/products.csv`
+
+## Webex bot notifications (optional)
+
+Get messages in a Webex space or DM when files are uploaded or analyzed.
+
+1. Go to [developer.webex.com](https://developer.webex.com/my-apps) → **Create a Bot** → copy the **Bot Access Token**.
+2. Add the bot to a Webex **space** (for team notifications) or note your email (for DMs).
+3. For a space: use the **Room ID** (starts with a path containing `ROOM`), not the bot or app ID. Easiest way: after adding the bot to the space, run `GET https://webexapis.com/v1/rooms` with your bot token and copy the `id` for that space.
+4. Copy `.env.example` to `.env` and set:
+
+```bash
+WEBEX_BOT_TOKEN=your-bot-token
+WEBEX_ROOM_ID=your-room-id          # space notifications
+# OR
+WEBEX_NOTIFY_EMAIL=you@company.com  # direct message
+```
+
+5. Restart the app. Check `GET /health` — `webex_notifications` should be `true`.
+
+Notifications are skipped if these variables are unset (app works normally without Webex).
 
 ## Hosted deployment
 
@@ -53,7 +74,7 @@ docker compose up --build -d
    - **Build:** `pip install -r requirements.txt`
    - **Start:** `gunicorn --bind 0.0.0.0:$PORT app:app`
 4. Add env vars: `FLASK_SECRET_KEY`, `FLASK_ENV=production`, `DEMO_EMAIL`, `DEMO_PASSWORD`.
-5. Attach a disk at `/app/data` so uploads persist across deploys.
+5. **Disk (paid plan only):** mount at `/app/data` if you need uploads to survive redeploys. Free tier works without a disk; data resets on restart (OK for demos).
 
 Health check: `GET /health`
 
@@ -75,6 +96,9 @@ gunicorn --bind 0.0.0.0:$PORT --workers 2 --threads 4 app:app
 | `DEMO_PASSWORD` | `demo1234` | Demo account password |
 | `MAX_UPLOAD_MB` | `15` | Max upload size |
 | `PORT` | `5000` (dev) / `8000` (Docker) | HTTP port |
+| `WEBEX_BOT_TOKEN` | — | Bot token from developer.webex.com |
+| `WEBEX_ROOM_ID` | — | Target space (bot must be in the room) |
+| `WEBEX_NOTIFY_EMAIL` | — | DM target (alternative to `WEBEX_ROOM_ID`) |
 
 ## Project structure
 

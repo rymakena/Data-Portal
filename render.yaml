@@ -15,7 +15,5 @@ services:
         value: demo1234
       - key: MAX_UPLOAD_MB
         value: "15"
-    disk:
-      name: data-portal-disk
-      mountPath: /app/data
-      sizeGB: 1
+    # Persistent disk requires a paid plan. On free tier, uploads/job history
+    # reset when the service redeploys or restarts — fine for portfolio demos.
