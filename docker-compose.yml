@@ -8,6 +8,9 @@ services:
       DEMO_EMAIL: ${DEMO_EMAIL:-demo@example.com}
       DEMO_PASSWORD: ${DEMO_PASSWORD:-demo1234}
       MAX_UPLOAD_MB: "15"
+      WEBEX_BOT_TOKEN: ${WEBEX_BOT_TOKEN:-}
+      WEBEX_ROOM_ID: ${WEBEX_ROOM_ID:-}
+      WEBEX_NOTIFY_EMAIL: ${WEBEX_NOTIFY_EMAIL:-}
     volumes:
       - portal-data:/app/data
     restart: unless-stopped

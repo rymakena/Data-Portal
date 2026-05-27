@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import re
 import uuid
@@ -6,6 +7,7 @@ from datetime import datetime, timezone
 from functools import wraps
 from pathlib import Path
 
+from dotenv import load_dotenv
 from flask import (
     Flask,
     flash,
@@ -20,6 +22,7 @@ from flask import (
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
+from integrations import webex_bot
 from processors.image_processor import analyze_image
 from processors.pdf_processor import analyze_pdf
 from processors.tabular import (
@@ -30,6 +33,10 @@ from processors.tabular import (
 )
 
 BASE_DIR = Path(__file__).resolve().parent
+load_dotenv(BASE_DIR / ".env")  # local .env only; Render uses Environment variables
+
+logging.basicConfig(level=logging.INFO)
+
 DATA_DIR = BASE_DIR / "data"
 UPLOAD_DIR = DATA_DIR / "uploads"
 DATA_DIR.mkdir(exist_ok=True)
@@ -216,12 +223,18 @@ def upload():
     dest = UPLOAD_DIR / stored_name
     file.save(dest)
 
+    user_email = session["user_email"]
     try:
         ingested = ingest_upload(dest, ftype, safe_name)
     except Exception as exc:
         dest.unlink(missing_ok=True)
         thumb = UPLOAD_DIR / f"{job_id}_thumb.jpg"
         thumb.unlink(missing_ok=True)
+        webex_bot.notify_error(
+            event="upload failed",
+            detail=f"{safe_name}: {exc}",
+            user_email=user_email,
+        )
         return jsonify({"error": f"Could not process file: {exc}"}), 400
 
     job = {
@@ -239,6 +252,13 @@ def upload():
     jobs = load_jobs()
     jobs.append(job)
     save_jobs(jobs)
+
+    webex_bot.notify_upload(
+        filename=safe_name,
+        file_type=ftype,
+        row_count=ingested["row_count"],
+        user_email=user_email,
+    )
 
     return jsonify(
         {
@@ -405,10 +425,16 @@ def process(job_id):
     body = request.get_json(silent=True) or {}
     ftype = job.get("file_type", "tabular")
 
+    user_email = session["user_email"]
     try:
         if ftype == "tabular":
             result, err = process_tabular(job, path, body)
             if err:
+                webex_bot.notify_error(
+                    event="processing failed",
+                    detail=f"{job['filename']}: {err[0]}",
+                    user_email=user_email,
+                )
                 return jsonify({"error": err[0]}), err[1]
         elif ftype == "pdf":
             result = process_pdf(path)
@@ -417,6 +443,11 @@ def process(job_id):
         else:
             return jsonify({"error": "Unknown file type"}), 400
     except Exception as exc:
+        webex_bot.notify_error(
+            event="processing failed",
+            detail=f"{job['filename']}: {exc}",
+            user_email=user_email,
+        )
         return jsonify({"error": f"Processing failed: {exc}"}), 400
 
     job["status"] = "processed"
@@ -426,6 +457,13 @@ def process(job_id):
     if ftype == "image" and "meta" in job:
         job["meta"] = job.get("meta", {})
     save_jobs(jobs)
+
+    webex_bot.notify_process(
+        filename=job["filename"],
+        file_type=ftype,
+        user_email=user_email,
+        result=result,
+    )
 
     return jsonify(result)
 
@@ -478,7 +516,19 @@ def export(job_id):
 
 @app.route("/health")
 def health():
-    return jsonify({"status": "ok"})
+    return jsonify(
+        {
+            "status": "ok",
+            "webex_notifications": webex_bot.is_configured(),
+        }
+    )
+
+
+@app.route("/api/webex/test", methods=["POST"])
+@login_required
+def webex_test():
+    """Send a test Webex message using server env vars (debug production setup)."""
+    return jsonify(webex_bot.probe_connection())
 
 
 if __name__ == "__main__":
